@@ -1,4 +1,4 @@
-# Remmina ARD Plugin — Build & Install
+# Remmina Apple Remote Desktop Plugin
 
 Apple Remote Desktop (macOS Screen Sharing) protocol plugin for
 [Remmina](https://gitlab.com/Remmina/Remmina), including the
@@ -12,6 +12,10 @@ based on the work, concepts and findings of the
 libraries — it uses the target machine's own GTK, OpenSSL, zlib and
 FFmpeg runtime packages. The plugin is loaded by Remmina via
 `dlopen()` at startup.
+
+![Remmina with the ARD plugin connected to a Mac: a 4K video streaming over the H.264 media path](media/remmina_ard.jpg)
+
+*Remmina connected to a Mac via the ARD plugin — smooth video over the H.264 media path and 48kHz audio.*
 
 ## Prebuilt plugin
 
@@ -37,29 +41,36 @@ available in the protocol dropdown.
 ## Building from source
 
 Prefer building yourself (e.g. your Remmina version is not covered by
-the prebuilts, or you want the latest changes)? Two steps:
+the prebuilts, or you want the latest changes)? The build compiles only
+the plugin; Remmina's source is fetched for its plugin headers only, so
+none of Remmina's other dependencies are needed.
 
-1. Install the build dependencies:
+**Native Remmina (Ubuntu/Debian or Fedora):**
 
-       sudo ./install_deps.sh
+    sudo ./install_deps.sh     # build dependencies (apt or dnf)
+    ./build.sh                 # builds against Remmina 1.4.44 headers
+    ./build.sh --install       # ...and copies it to ~/.config/remmina/plugins
 
-   This script was verified on **Ubuntu 24.04** and installs everything
-   from standard repositories. On other distributions (or older Ubuntu
-   releases) it may need some tweaking — the required packages are
-   listed at the top of the script.
+Pass a Remmina release as an argument to build for another version
+(e.g. `./build.sh 1.4.43`); it must match the Remmina you run.
+The result is `build/plugin-ard/remmina-plugin-ard.so`.
 
-2. Build the plugin:
+**Remmina Flatpak (`org.remmina.Remmina`):** a plugin built on the host
+cannot load inside the sandbox, because it must link against the same
+GTK/FFmpeg/PulseAudio the Flatpak ships. Build inside the freedesktop SDK
+instead (needs `flatpak install org.freedesktop.Sdk//26.08`; the branch
+should match the Flatpak's runtime):
 
-       ./build.sh
+    ./build.sh --flatpak --install
 
-   By default it builds against Remmina 1.4.44; pass a different release
-   as the first argument if needed (e.g. `./build.sh 1.4.43`). The
-   result is `build/plugins/ard/remmina-plugin-ard.so` — install it as
-   described in the [Prebuilt plugin](#prebuilt-plugin) section above
-   (copy it into `$HOME/.config/remmina/plugins`).
+This installs into `~/.var/app/org.remmina.Remmina/config/remmina/plugins`
+and checks that every library resolves inside the Remmina sandbox.
 
-Note: the build clones the Remmina source tree and needs network
-access; `build/` and `remmina/` are recreated from scratch on every run.
+Note: on a native Fedora install, stock `ffmpeg-free` has no H.264 decoder;
+install `libavcodec-freeworld` from RPM Fusion for video.
+
+The build clones the Remmina source tree and needs network access;
+`build/` is recreated on every run.
 
 ## Remote audio (optional): libfdk-aac
 

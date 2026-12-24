@@ -668,6 +668,19 @@ ard_redraw_poll(gpointer user_data)
 	if (gpdata->drawing_area == NULL)
 		return G_SOURCE_CONTINUE;
 
+	/* Scaled / dynamic-resolution modes: the widget is NOT server_w x server_h
+	 * (on_draw cairo_scale()s the canvas to the allocation), so the damage
+	 * rectangles below, expressed in server pixels, would leave part of the
+	 * widget never invalidated — it then stays black or stale (and the
+	 * baked-in cursor ghost lingers there) until a full repaint, e.g. on
+	 * window focus change.  Invalidate the whole widget instead. */
+	if (remmina_plugin_service->remmina_protocol_widget_get_current_scale_mode(gp)
+			!= REMMINA_PROTOCOL_WIDGET_SCALE_MODE_NONE) {
+		gpdata->cursor_image_dirty = FALSE;
+		gtk_widget_queue_draw(GTK_WIDGET(gpdata->drawing_area));
+		return G_SOURCE_CONTINUE;
+	}
+
 	/* New cursor image → full repaint (see cursor_image_dirty). */
 	if (gpdata->cursor_image_dirty) {
 		gpdata->cursor_image_dirty = FALSE;

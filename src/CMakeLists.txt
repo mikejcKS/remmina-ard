@@ -66,23 +66,52 @@ include_directories(${REMMINA_COMMON_INCLUDE_DIRS})
 # or pass plain soname links:
 #   -DARD_FFMPEG_SWSCALE_LIB="-l:libswscale.so.8"
 
-set(_ard_ffmpeg_swscale_inc
-	"${CMAKE_CURRENT_SOURCE_DIR}/../../../deps/prefix/usr/include/x86_64-linux-gnu"
-	/usr/include/x86_64-linux-gnu)
-target_include_directories(remmina-plugin-ard SYSTEM PRIVATE
-	${_ard_ffmpeg_swscale_inc}
-	/usr/include/x86_64-linux-gnu
-)
+# FFmpeg is located with pkg-config (works on Ubuntu, Fedora, the Flatpak
+# SDKs, ...).  The plugin then links the system library names pkg-config
+# reports, so the NEEDED entries are the sonames of the FFmpeg you build
+# against — which MUST be the FFmpeg that Remmina's run time provides (e.g.
+# inside the Remmina Flatpak, build in the matching SDK).
+#
+# Escape hatch / legacy behaviour: if any ARD_FFMPEG_*_LIB is given, or
+# pkg-config cannot find FFmpeg, bind to an exact soname instead (defaults
+# are Ubuntu 24.04 "noble": .so.7/.so.58/.so.60):
+#   -DARD_FFMPEG_SWSCALE_LIB="-l:libswscale.so.8"  (or an absolute path)
+#   -DARD_FFMPEG_AVUTIL_LIB=...  -DARD_FFMPEG_AVCODEC_LIB=...
+find_package(PkgConfig QUIET)
+set(_ard_have_ffmpeg_pc FALSE)
+if(PkgConfig_FOUND AND NOT DEFINED ARD_FFMPEG_SWSCALE_LIB
+		AND NOT DEFINED ARD_FFMPEG_AVUTIL_LIB
+		AND NOT DEFINED ARD_FFMPEG_AVCODEC_LIB)
+	pkg_check_modules(ARD_FFMPEG QUIET libavcodec libavutil libswscale)
+	if(ARD_FFMPEG_FOUND)
+		set(_ard_have_ffmpeg_pc TRUE)
+	endif()
+endif()
 
-# Defaults: noble sonames. Override with -DARD_FFMPEG_*_LIB=… for other distros.
-if(NOT DEFINED ARD_FFMPEG_SWSCALE_LIB)
-	set(ARD_FFMPEG_SWSCALE_LIB "-l:libswscale.so.7")
-endif()
-if(NOT DEFINED ARD_FFMPEG_AVUTIL_LIB)
-	set(ARD_FFMPEG_AVUTIL_LIB "-l:libavutil.so.58")
-endif()
-if(NOT DEFINED ARD_FFMPEG_AVCODEC_LIB)
-	set(ARD_FFMPEG_AVCODEC_LIB "-l:libavcodec.so.60")
+if(_ard_have_ffmpeg_pc)
+	message(STATUS "ARD: FFmpeg via pkg-config: avcodec ${ARD_FFMPEG_libavcodec_VERSION}, "
+		"swscale ${ARD_FFMPEG_libswscale_VERSION}, avutil ${ARD_FFMPEG_libavutil_VERSION}")
+	target_include_directories(remmina-plugin-ard SYSTEM PRIVATE ${ARD_FFMPEG_INCLUDE_DIRS})
+	set(_ard_ffmpeg_libs ${ARD_FFMPEG_LINK_LIBRARIES})
+else()
+	set(_ard_ffmpeg_swscale_inc
+		"${CMAKE_CURRENT_SOURCE_DIR}/../../../deps/prefix/usr/include/x86_64-linux-gnu"
+		/usr/include/x86_64-linux-gnu)
+	foreach(_d ${_ard_ffmpeg_swscale_inc})
+		if(EXISTS "${_d}")
+			target_include_directories(remmina-plugin-ard SYSTEM PRIVATE "${_d}")
+		endif()
+	endforeach()
+	if(NOT DEFINED ARD_FFMPEG_SWSCALE_LIB)
+		set(ARD_FFMPEG_SWSCALE_LIB "-l:libswscale.so.7")
+	endif()
+	if(NOT DEFINED ARD_FFMPEG_AVUTIL_LIB)
+		set(ARD_FFMPEG_AVUTIL_LIB "-l:libavutil.so.58")
+	endif()
+	if(NOT DEFINED ARD_FFMPEG_AVCODEC_LIB)
+		set(ARD_FFMPEG_AVCODEC_LIB "-l:libavcodec.so.60")
+	endif()
+	set(_ard_ffmpeg_libs "${ARD_FFMPEG_SWSCALE_LIB}" "${ARD_FFMPEG_AVUTIL_LIB}" "${ARD_FFMPEG_AVCODEC_LIB}")
 endif()
 
 # ── PulseAudio (remote-audio sink, hard link) ─────────────────────────
@@ -100,15 +129,16 @@ target_include_directories(remmina-plugin-ard SYSTEM PRIVATE
 # have no system lib*-dev on noble; add the bare prefix include dir so
 # those resolve.  FFmpeg headers (libavcodec/libavutil/libswscale) live
 # in the system multilib include dir above.
-target_include_directories(remmina-plugin-ard SYSTEM PRIVATE
-	"${CMAKE_CURRENT_SOURCE_DIR}/../../../deps/prefix/usr/include"
-)
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../../deps/prefix/usr/include")
+	target_include_directories(remmina-plugin-ard SYSTEM PRIVATE
+		"${CMAKE_CURRENT_SOURCE_DIR}/../../../deps/prefix/usr/include")
+endif()
 
 # dl: dlopen()/dlsym()/dlerror()/dlclose() for the OPTIONAL libfdk-aac
 # (audio) — resolved at run time, so no -lfdk-aac NEEDED entry.
 target_link_libraries(remmina-plugin-ard ${REMMINA_COMMON_LIBRARIES} ${OPENSSL_LIBRARIES}
 	${PULSEAUDIO_LIBRARIES}
-	"${ARD_FFMPEG_SWSCALE_LIB}" "${ARD_FFMPEG_AVUTIL_LIB}" "${ARD_FFMPEG_AVCODEC_LIB}"
+	${_ard_ffmpeg_libs}
 	"${CMAKE_DL_LIBS}")
 
 install(TARGETS remmina-plugin-ard DESTINATION ${REMMINA_PLUGINDIR})

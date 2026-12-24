@@ -1,0 +1,13 @@
+/* Minimal config.h for the standalone build of the ARD plugin.
+ * (In an in-tree build Remmina's own generated config.h is used instead.) */
+#ifndef __CONFIG_H
+#define __CONFIG_H
+
+#cmakedefine HAVE_MALLOC_TRIM
+
+#define VERSION "@Remmina_VERSION@"
+#define remmina "remmina"
+#define GETTEXT_PACKAGE remmina
+#define REMMINA_RUNTIME_LOCALEDIR "@REMMINA_RUNTIME_LOCALEDIR@"
+
+#endif
